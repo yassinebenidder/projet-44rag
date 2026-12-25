@@ -6,6 +6,7 @@ import config
 import models
 import store
 from query_utils import prepare_query
+from ranking_utils import deduplicate_ranked
 
 
 def retrieve(question, doc_id, k=3, pool=10):
@@ -20,9 +21,12 @@ def retrieve(question, doc_id, k=3, pool=10):
 
     t0 = time.time()
     embedder = models.get_embedder()
+    search_queries = list(dict.fromkeys([q_search, q_orig]))
+    embeddings = embedder.encode(
+        [f"query: {q}" for q in search_queries], normalize_embeddings=True
+    )
     rankings = []
-    for q in dict.fromkeys([q_search, q_orig]):
-        emb = embedder.encode([f"query: {q}"], normalize_embeddings=True)
+    for emb in embeddings:
         rankings.append(col.query(query_embeddings=emb.tolist(), n_results=pool)["ids"][0])
     sc = bm25.get_scores(store.tokenize(q_search))
     rankings.append([chunks[i]["id"] for i in sorted(range(len(chunks)), key=lambda i: -sc[i])[:pool]])
@@ -40,7 +44,7 @@ def retrieve(question, doc_id, k=3, pool=10):
                     dtype=float)
     if config.RERANK_SIGMOID:
         rs = 1.0 / (1.0 + np.exp(-rs))  # scores bruts -> entre 0 et 1
-    ranked = sorted(zip(cands, rs), key=lambda x: -x[1])[:k]
+    ranked = deduplicate_ranked(sorted(zip(cands, rs), key=lambda x: -x[1]), by_id, k)
     t_rerank = time.time() - t0
 
     passages = [{**by_id[cid], "score": float(s)} for cid, s in ranked]

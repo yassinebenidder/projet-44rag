@@ -3,6 +3,8 @@
 standard : plus précis, demande environ 8 Go de mémoire LIBRE (PC avec 16 Go ou plus).
 leger    : conçu pour un PC avec 8 Go de RAM au total (modèles plus petits, environ 3 Go économisés).
 """
+import os
+
 PROFIL = "leger"
 
 PROFILS = {
@@ -14,6 +16,8 @@ PROFILS = {
 RERANK_MODEL = PROFILS[PROFIL]["reranker"]
 LLM_MODEL = PROFILS[PROFIL]["llm"]
 RERANK_SIGMOID = PROFILS[PROFIL]["sigmoid"]
+CPU_THREADS = 2  # limite les threads des modèles locaux pour les machines CPU modestes
+NLI_CPU_THREADS = min(4, os.cpu_count() or CPU_THREADS)  # measured faster on a 4-core CPU
 
 # Modes de recherche : k = passages donnés au modèle, pool = candidats relus par le reranker
 MODES = {"rapide": {"k": 3, "pool": 10}, "précis": {"k": 4, "pool": 20}}

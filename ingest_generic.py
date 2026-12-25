@@ -165,6 +165,24 @@ def detect_doc_language(chunks):
         return "en"
 
 
+def _transition_section(sections, current, level, article, section, heading, page):
+    """Commence une section ou conserve le libellé d'une section courte fusionnée."""
+    if level == 1 or current["body"] >= MIN_SECTION_BODY:
+        if current["lines"]:
+            sections.append(current)
+        return {"article": article, "section": section,
+                "lines": [(page, heading)], "body": 0}
+
+    previous = current["section"]
+    if current["body"] and previous not in ("Début du document", section):
+        current["section"] = f"{previous} / {section}"
+    else:
+        current["section"] = section
+    current["article"] = article
+    current["lines"].append((page, heading))
+    return current
+
+
 def ingest_pdf(path, doc_name):
     """Retourne (chunks, info). chunks : liste de dicts au même format que chunks.jsonl."""
     doc = pymupdf.open(path)
@@ -210,12 +228,7 @@ def ingest_pdf(path, doc_name):
                     article, section = label, label
                 else:
                     section = label
-                if cur["body"] >= MIN_SECTION_BODY:
-                    sections.append(cur)
-                    cur = {"article": article, "section": section, "lines": [], "body": 0}
-                else:
-                    cur["article"], cur["section"] = article, section
-                cur["lines"].append((pno, ln["text"]))
+                cur = _transition_section(sections, cur, level, article, section, ln["text"], pno)
             else:
                 cur["lines"].append((pno, ln["text"]))
                 cur["body"] += len(ln["text"])

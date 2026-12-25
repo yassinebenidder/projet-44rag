@@ -15,6 +15,7 @@ Options : --doc amazon  --questions eval/questions_amazon.json  --name essai1  -
 """
 import argparse
 import csv
+import hashlib
 import json
 import os
 import re
@@ -130,6 +131,30 @@ def analyse_retrieval(q, passages):
     return {"relevant": rel, "rank": rank}
 
 
+def retrieval_metrics(records, ks=(1, 3, 5)):
+    """Calcule Recall@k, Precision@k et MRR sur les questions avec réponse.
+
+    Chaque record contient la liste booléenne ``relevant`` dans l'ordre classé
+    et le rang du premier passage pertinent (ou ``None``).
+    """
+    count = len(records)
+    metrics = {}
+    for k in ks:
+        metrics[f"recall@{k}"] = (
+            sum(record["rank"] is not None and record["rank"] <= k for record in records) / count
+            if count else None
+        )
+        metrics[f"precision@{k}"] = (
+            sum(sum(record["relevant"][:k]) / k for record in records) / count
+            if count else None
+        )
+    metrics["mrr"] = (
+        sum(1 / record["rank"] for record in records if record["rank"] is not None) / count
+        if count else None
+    )
+    return metrics
+
+
 def calibrate(scores_a, scores_u):
     rows = []
     for i in range(0, 101):
@@ -143,40 +168,57 @@ def calibrate(scores_a, scores_u):
     return rows, best, ts[len(ts) // 2]
 
 
+def calibration_notice(n_answerable, n_unanswerable):
+    """Explique les limites d'un seuil choisi et évalué sur le même petit jeu."""
+    notice = ("Seuil exploratoire uniquement : il est choisi et mesuré sur le même jeu, "
+              "donc son exactitude ne prédit pas la performance sur de nouvelles questions.")
+    if n_answerable < 30 or n_unanswerable < 10:
+        notice += (" Échantillon réduit ("
+                   f"{n_answerable} avec réponse, {n_unanswerable} sans réponse) : "
+                   "le seuil est particulièrement instable.")
+    return notice
+
+
 def cmd_retrieval(args):
     import config
     from retrieval import retrieve
     qs = load_questions(args.questions)[: args.limit or None]
     os.makedirs(RESULTS_DIR, exist_ok=True)
-    k = config.MODES[args.mode_recherche]["k"]
+    mode = config.MODES[args.mode_recherche]
+    k = 5
     recs = []
     for i, q in enumerate(qs, 1):
         t0 = time.time()
-        r = retrieve(q["question"], args.doc, **config.MODES[args.mode_recherche])
+        r = retrieve(q["question"], args.doc, k=k, pool=max(k, mode["pool"]))
         an = analyse_retrieval(q, r["passages"])
-        recs.append({"q": q, "best": r["passages"][0]["score"], **an})
+        recs.append({"q": q, "best": r["passages"][0]["score"], "timings": r["timings"], **an})
         print(f"[{i}/{len(qs)}] {q['id']} meilleur score {recs[-1]['best']:.3f}"
               + (f" | 1er passage pertinent au rang {an['rank']}" if answerable(q) and an["rank"] else
                  " | AUCUN passage pertinent" if answerable(q) else " | (sans réponse)")
               + f" | {time.time() - t0:.1f} s")
     A = [r for r in recs if answerable(r["q"])]
     U = [r for r in recs if not answerable(r["q"])]
-    rec1 = sum(r["rank"] == 1 for r in A)
-    reck = sum(r["rank"] is not None for r in A)
-    mrr = sum(1 / r["rank"] for r in A if r["rank"]) / len(A) if A else 0
-    print(f"\n=== Récupération (mode {args.mode_recherche}, k={k}, {len(A)} questions avec réponse) ===")
-    print(f"Recall@1 = {pct(rec1, len(A))}   Recall@{k} = {pct(reck, len(A))}   MRR = {mrr:.3f}")
+    metrics = retrieval_metrics(A)
+    print(f"\n=== Récupération (mode {args.mode_recherche}, top-{k}, {len(A)} questions avec réponse) ===")
+    print(" | ".join(f"{name.upper()} = {value:.3f}" for name, value in metrics.items())
+                  if A else "Aucune question avec réponse à évaluer.")
+    for label, key in (("Traduction", "traduction"), ("Recherche dense + BM25", "recherche"),
+                       ("Reranking", "reranking")):
+        value = mean([record["timings"].get(key) for record in recs])
+        print(f"Temps moyen {label.lower()} : {value:.2f} s" if value is not None
+              else f"Temps moyen {label.lower()} : n/a")
     manques = [r["q"]["id"] for r in A if r["rank"] is None]
     if manques:
         print("Sans passage pertinent dans le top-k :", ", ".join(manques))
     if A and U:
         rows, best, t = calibrate([r["best"] for r in A], [r["best"] for r in U])
-        print(f"\n=== Calibration du seuil de refus ({len(A)} avec réponse, {len(U)} sans réponse) ===")
+        print(f"\n=== Exploration du seuil de refus ({len(A)} avec réponse, {len(U)} sans réponse) ===")
+        print(calibration_notice(len(A), len(U)))
         print("seuil | faux refus | refus corrects")
         for row in rows[::10]:
             print(f" {row['seuil']:.2f} | {row['faux_refus']:>2}/{len(A)}      | {row['refus_corrects']:>2}/{len(U)}")
-        print(f"\nSeuil conseillé : {t:.2f} (exactitude {100 * best:.0f} % sur ce jeu). "
-              "À reporter dans generate.py (REFUS_SEUIL) ou dans le curseur de l'interface.")
+        print(f"\nSeuil candidat sur ce jeu : {t:.2f} (exactitude apparente {100 * best:.0f} %). "
+              "Ne pas reporter comme seuil de production sans calibration sur un jeu séparé.")
         path = os.path.join(RESULTS_DIR, f"calibration_seuil_{args.name}.csv")
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter=";")
@@ -193,6 +235,34 @@ def mean(xs):
     return sum(xs) / len(xs) if xs else None
 
 
+def average_stage_timings(records, mode=None):
+    """Moyennes par étape; les champs absents restent n/a plutôt que d'être inventés."""
+    timings = {
+        "traduction": mean([r.get("timings", {}).get("traduction") for r in records]),
+        "recherche dense + BM25": mean([r.get("timings", {}).get("recherche") for r in records]),
+        "reranking": mean([r.get("timings", {}).get("reranking") for r in records]),
+        "génération LLM": mean([r.get("t_llm") for r in records]),
+    }
+    if mode is not None:
+        timings["vérification NLI"] = mean([
+            r["modes"][mode].get("t_verify") for r in records if mode in r.get("modes", {})
+        ])
+    return timings
+
+
+def claim_faithfulness(sentences):
+    """Part des affirmations que le NLI relie à au moins un passage.
+
+    Une citation mal attribuée compte comme contenu soutenu, car la métrique
+    porte sur le contenu. La qualité de citation est rapportée séparément.
+    """
+    claims = [claim for sentence in sentences for claim in sentence.get("claims", [])]
+    if not claims:
+        return None
+    supported = sum(claim["status"] in ("soutenue", "mal attribuée") for claim in claims)
+    return supported / len(claims)
+
+
 def evaluate_one(q, d, generate, verify_mod):
     raw = d["raw"]
     ps = d["passages"]
@@ -201,7 +271,7 @@ def evaluate_one(q, d, generate, verify_mod):
     refuse_llm = NOT_FOUND in raw
     ground = {"sentences": []} if refuse_llm else verify_mod.verify(raw, ps, auto_cite=True)
     sents = ground["sentences"]
-    faith = (sum(s["status"] in ("soutenue", "mal attribuée") for s in sents) / len(sents)) if sents else None
+    faith = claim_faithfulness(sents)
 
     modes = {}
     for mode, verification in (("simple", False), ("verif", True)):
@@ -217,10 +287,12 @@ def evaluate_one(q, d, generate, verify_mod):
                        "seconds": out["seconds"], "t_verify": out["t_verify"]}
     return {"id": q["id"], "type": q["type"], "langue": q["langue"], "question": q["question"],
             "answerable": answerable(q), "best_score": d["best_score"], "rank": an["rank"],
-            "raw": raw, "t_retr": d["t_retr"], "t_llm": d["t_llm"],
+            "raw": raw, "timings": d["timings"], "t_retr": d["t_retr"], "t_llm": d["t_llm"],
             "citations_valides": bool(cites) and all(1 <= n <= len(ps) for n in cites),
             "faith": faith,
-            "phrases": [{"text": s["text"], "status": s["status"], "support": round(s["support"], 3)} for s in sents],
+            "phrases": [{"text": claim["text"], "status": claim["status"],
+                         "support": round(claim["support"], 3)}
+                        for sentence in sents for claim in sentence.get("claims", [])],
             "modes": modes}
 
 
@@ -239,6 +311,8 @@ def summarize(recs):
             "fiables": (sum(x["correct"] for x in ma), len(accepted)),
             "pieges": (sum(x["piege"] for x in ma), len(A)),
             "faith": mean([r["faith"] for r in recs if r["modes"][mode]["accepted"]]),
+            "unsupported": mean([1 - r["faith"] for r in recs
+                                  if r["modes"][mode]["accepted"] and r["faith"] is not None]),
             "temps": mean([r["modes"][mode]["seconds"] for r in recs]),
         }
     return out
@@ -248,6 +322,8 @@ def write_reports(name, recs, args):
     import config
     os.makedirs(RESULTS_DIR, exist_ok=True)
     S = summarize(recs)
+    timing_simple = average_stage_timings(recs, "simple")
+    timing_verif = average_stage_timings(recs, "verif")
     A = [r for r in recs if r["answerable"]]
     ranks = [r["rank"] for r in A]
     k = config.MODES[args.mode_recherche]["k"]
@@ -272,8 +348,20 @@ def write_reports(name, recs, args):
           f"| Refus correct (questions sans réponse) | {cell('simple', 'refus_corrects')} | {cell('verif', 'refus_corrects')} |",
           f"| Fiabilité des réponses acceptées (correctes / acceptées) | {cell('simple', 'fiables')} | {cell('verif', 'fiables')} |",
           f"| Piège déclenché (réponse trompeuse acceptée) | {cell('simple', 'pieges')} | {cell('verif', 'pieges')} |",
-          f"| Ancrage moyen des réponses acceptées (NLI, 0 à 1) | {fmt(S['simple']['faith'])} | {fmt(S['verif']['faith'])} |",
+          f"| Affirmations soutenues par le NLI (part des claims acceptés) | {fmt(S['simple']['faith'])} | {fmt(S['verif']['faith'])} |",
+          f"| Affirmations non soutenues par le NLI (estimation, pas un taux de vérité) | "
+          f"{fmt(S['simple']['unsupported'])} | {fmt(S['verif']['unsupported'])} |",
           f"| Temps moyen par question | {fmt(S['simple']['temps'], ' s')} | {fmt(S['verif']['temps'], ' s')} |",
+          "", "## Temps moyen par étape", "",
+          "| Étape | RAG simple | RAG avec vérification |", "| --- | ---: | ---: |",
+          f"| Traduction | {fmt(timing_simple['traduction'], ' s')} | {fmt(timing_verif['traduction'], ' s')} |",
+          f"| Recherche dense + BM25 | {fmt(timing_simple['recherche dense + BM25'], ' s')} | "
+          f"{fmt(timing_verif['recherche dense + BM25'], ' s')} |",
+          f"| Reranking | {fmt(timing_simple['reranking'], ' s')} | {fmt(timing_verif['reranking'], ' s')} |",
+          f"| Génération LLM | {fmt(timing_simple['génération LLM'], ' s')} | "
+          f"{fmt(timing_verif['génération LLM'], ' s')} |",
+          f"| Vérification NLI | {fmt(timing_simple.get('vérification NLI'), ' s')} | "
+          f"{fmt(timing_verif.get('vérification NLI'), ' s')} |",
           "", "## Récupération", "",
           f"- Recall@1 = {pct(sum(r == 1 for r in ranks), len(A))}",
           f"- Recall@{k} = {pct(sum(r is not None for r in ranks), len(A))}",
@@ -298,6 +386,8 @@ def write_reports(name, recs, args):
         md.append(f"| {r['id']} | {r['type']} | {sym('simple')} | {sym('verif')} | {note} |")
     md += ["", "## Limites de cette évaluation (à reprendre dans le rapport)", "",
            "- L'exactitude est évaluée par mots-clés : elle est approximative. Relisez les réponses de `details_*.jsonl`.",
+           "- La faithfulness et le taux de claims non soutenus reposent sur une segmentation heuristique et le NLI; "
+           "ils ne constituent pas des étiquettes de vérité humaine.",
            "- L'ancrage utilise le même modèle NLI que le vérificateur : la mesure n'est pas indépendante. "
            "Complétez par l'annotation manuelle (`--annotations`).",
            f"- Jeu de test de {len(recs)} questions sur un seul document : les écarts de quelques points ne sont pas significatifs."]
@@ -317,14 +407,14 @@ def write_reports(name, recs, args):
 
     with open(os.path.join(RESULTS_DIR, f"annotations_{name}.csv"), "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
-        w.writerow(["id_question", "question", "phrase", "statut_systeme", "score_systeme", "etiquette_manuelle"])
+        w.writerow(["id_question", "question", "affirmation", "statut_systeme", "score_systeme", "etiquette_manuelle"])
         for r in recs:
             for s in r["phrases"]:
                 w.writerow([r["id"], r["question"], s["text"], s["status"], s["support"], ""])
     print(f"\nRésumé : {os.path.join(RESULTS_DIR, f'resume_{name}.md')}")
     print(f"Tableau : {os.path.join(RESULTS_DIR, f'resultats_{name}.csv')}")
     print(f"À annoter : {os.path.join(RESULTS_DIR, f'annotations_{name}.csv')} "
-          "(colonne etiquette_manuelle : oui si la phrase est soutenue par les sources, non sinon)")
+          "(colonne etiquette_manuelle : oui si l'affirmation est soutenue par les sources, non sinon)")
 
 
 def cmd_run(args):
@@ -338,14 +428,29 @@ def cmd_run(args):
     qs = load_questions(args.questions)[: args.limit or None]
     os.makedirs(RESULTS_DIR, exist_ok=True)
     path = os.path.join(RESULTS_DIR, f"details_{args.name}.jsonl")
+    manifest_path = path + ".manifest.json"
+    manifest = build_run_manifest(args, qs, config, generate)
     done = {}
     if os.path.exists(path):
         if args.resume:
+            if not os.path.exists(manifest_path):
+                sys.exit(f"Reprise refusée : manifeste absent pour {path}. "
+                         "Choisissez un nouveau --name pour démarrer une évaluation distincte.")
+            with open(manifest_path, encoding="utf-8") as f:
+                previous = json.load(f)
+            mismatches = compare_run_manifests(previous, manifest)
+            if mismatches:
+                sys.exit("Reprise refusée : la configuration ne correspond pas au run initial.\n  - "
+                         + "\n  - ".join(mismatches)
+                         + "\nChoisissez un nouveau --name pour démarrer une évaluation distincte.")
             with open(path, encoding="utf-8") as f:
                 done = {r["id"]: r for r in map(json.loads, (l for l in f if l.strip()))}
             print(f"Reprise : {len(done)} question(s) déjà évaluée(s).")
         else:
             sys.exit(f"Le fichier {path} existe déjà : utilisez --resume pour reprendre, ou un autre --name.")
+    else:
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
     t_start = time.time()
     for i, q in enumerate(qs, 1):
         if q["id"] in done:
@@ -364,6 +469,51 @@ def cmd_run(args):
     write_reports(args.name, recs, args)
 
 
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def build_run_manifest(args, questions, config, generate):
+    """Capture les entrées qui doivent rester fixes pendant une reprise d'évaluation."""
+    root = os.path.dirname(os.path.abspath(__file__))
+    code_files = (
+        "app.py", "config.py", "evaluate.py", "generate.py", "ingest_generic.py",
+        "llm.py", "models.py", "query_utils.py", "ranking_utils.py", "retrieval.py",
+        "store.py", "verify.py",
+    )
+    document_dir = os.path.join(root, "docs", args.doc)
+    document_files = ("meta.json", "source.pdf", "chunks.jsonl")
+    document_hashes = {
+        name: _sha256_file(os.path.join(document_dir, name))
+        for name in document_files if os.path.isfile(os.path.join(document_dir, name))
+    }
+    lock_path = os.path.join(root, "requirements-lock.txt")
+    return {
+        "schema_version": 1,
+        "document": args.doc,
+        "document_sha256": document_hashes,
+        "questions_sha256": _sha256_file(args.questions),
+        "question_ids": [q["id"] for q in questions],
+        "mode_recherche": args.mode_recherche,
+        "seuil_refus": float(generate.REFUS_SEUIL),
+        "profil": config.PROFIL,
+        "llm_model": config.LLM_MODEL,
+        "reranker_model": config.RERANK_MODEL,
+        "python_version": sys.version.split()[0],
+        "requirements_lock_sha256": _sha256_file(lock_path) if os.path.isfile(lock_path) else None,
+        "code_sha256": {name: _sha256_file(os.path.join(root, name)) for name in code_files},
+    }
+
+
+def compare_run_manifests(previous, expected):
+    """Retourne les clés incompatibles sans modifier le manifeste existant."""
+    return [key for key in expected if previous.get(key) != expected[key]]
+
+
 # ---------- 4. annotations manuelles ----------
 def cmd_annotations(args):
     rows = []
@@ -380,7 +530,7 @@ def cmd_annotations(args):
     if not rows:
         sys.exit("Aucune ligne annotée : remplissez la colonne etiquette_manuelle (oui / non).")
     unsupported = [r for r in rows if not r["supported"]]
-    print(f"{len(rows)} phrases annotées, dont {len(unsupported)} non soutenues par les sources.\n")
+    print(f"{len(rows)} affirmations annotées, dont {len(unsupported)} non soutenues par les sources.\n")
 
     def prf(flag):
         tp = sum(flag(r) and not r["supported"] for r in rows)
@@ -390,20 +540,21 @@ def cmd_annotations(args):
         rc = tp / (tp + fn) if tp + fn else 0
         return tp, fp, fn, p, rc, (2 * p * rc / (p + rc) if p + rc else 0)
 
-    tp, fp, fn, p, rc, f1 = prf(lambda r: r["status"] in ("non soutenue", "non citée"))
+    tp, fp, fn, p, rc, f1 = prf(lambda r: r["status"] in ("non soutenue", "non citée", "contredite"))
     print("Détection des affirmations non soutenues, avec le vérificateur actuel :")
     print(f"  vrais positifs {tp} | faux positifs {fp} | faux négatifs {fn}")
     print(f"  précision = {100 * p:.0f} %   rappel = {100 * rc:.0f} %   F1 = {100 * f1:.0f} %")
-    print("\nSeuil NLI | précision | rappel | F1   (phrase signalée si score < seuil)")
+    print("\nSeuil NLI | précision | rappel | F1   (affirmation signalée si score < seuil)")
     best = (0, 0.5)
     for i in range(1, 19):
         t = i * 0.05
         _, _, _, pp, rr, ff = prf(lambda r, t=t: r["score"] < t)
         best = max(best, (ff, t))
         print(f"   {t:.2f}   |   {100 * pp:3.0f} %   | {100 * rr:3.0f} %  | {100 * ff:3.0f} %")
-    print(f"\nSeuil NLI conseillé : {best[1]:.2f} (F1 = {100 * best[0]:.0f} %). À reporter dans verify.py (ENTAIL_SEUIL).")
+    print(f"\nSeuil exploratoire sur ces annotations : {best[1]:.2f} (F1 = {100 * best[0]:.0f} %).")
+    print("Ne pas reporter ce seuil dans verify.py sans validation sur un jeu indépendant.")
     if len(unsupported) < 10:
-        print("Attention : moins de 10 phrases non soutenues annotées, ces chiffres sont très fragiles.")
+        print("Attention : moins de 10 affirmations non soutenues annotées, ces chiffres sont très fragiles.")
 
 
 def main():

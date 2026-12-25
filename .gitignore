@@ -1,0 +1,17 @@
+.venv/
+.venv-validation/
+__pycache__/
+*.pyc
+.env
+.streamlit/secrets.toml
+chroma_db/
+# Points de restauration
+.restorepoints/
+
+# Logs locaux
+audit_log.jsonl
+
+# Fichiers temporaires
+*.log
+.DS_Store
+Thumbs.db

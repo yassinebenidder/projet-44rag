@@ -1,5 +1,6 @@
 import html
 import json
+from pathlib import Path
 import re
 import time
 
@@ -12,64 +13,15 @@ st.set_page_config(page_title="Assistant documentaire", page_icon="📄", layout
 
 AUDIT_LOG = "audit_log.jsonl"
 
-CSS = """<style>
-.block-container{padding-top:1.6rem;max-width:1180px}
-[data-testid="stSidebar"]{border-right:1px solid #E3E8EF}
-[data-testid="stSidebar"] .stButton>button{width:100%}
-.hero{background:linear-gradient(120deg,#16406A 0%,#2E6DA4 100%);color:#fff;border-radius:14px;padding:22px 28px;margin-bottom:16px}
-.hero-title{font-size:1.7rem;font-weight:700;letter-spacing:-.01em}
-.hero-sub{opacity:.9;margin-top:4px;font-size:.98rem}
-.chip{display:inline-block;padding:3px 11px;border-radius:999px;background:#E8EFF7;color:#1F4E79;font-size:.82rem;margin:0 6px 6px 0;font-weight:500}
-.card{background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:16px 18px;margin-bottom:12px}
-.answer{font-size:1.05rem;line-height:1.7;color:#1B2430}
-.cite{display:inline-block;min-width:1.4em;text-align:center;background:#E8EFF7;color:#1F4E79;border-radius:5px;font-size:.74em;font-weight:700;padding:0 4px;margin:0 1px;vertical-align:super;line-height:1.3}
-.verdict{display:flex;align-items:center;gap:14px;border-radius:12px;padding:14px 18px;margin:6px 0 14px 0;border:1px solid}
-.v-icon{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem;color:#fff;flex:none}
-.v-title{font-weight:700;font-size:1.05rem}
-.v-sub{font-size:.9rem;opacity:.85}
-.v-ok{background:#E6F4EC;border-color:#BFE3CE;color:#14573A}.v-ok .v-icon{background:#1E8E5A}
-.v-warn{background:#FFF4DB;border-color:#F2DDA4;color:#7A5200}.v-warn .v-icon{background:#C98A0B}
-.v-bad{background:#FDECEA;border-color:#F3C4BE;color:#8A241A}.v-bad .v-icon{background:#C0392B}
-.kpis{display:flex;gap:12px;margin:4px 0 14px 0;flex-wrap:wrap}
-.kpi{flex:1;min-width:150px;background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:12px 16px}
-.kpi-label{font-size:.78rem;color:#667585;text-transform:uppercase;letter-spacing:.04em}
-.kpi-value{font-size:1.45rem;font-weight:700;color:#16406A}
-.bar{height:7px;border-radius:99px;background:#E3E8EF;overflow:hidden;margin-top:6px}
-.bar-fill{height:100%;border-radius:99px;background:#2E6DA4}
-.srow{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #EEF1F5}
-.srow:last-child{border-bottom:none}
-.badge{flex:none;font-size:.76rem;font-weight:700;border-radius:6px;padding:2px 9px;white-space:nowrap}
-.b-ok{background:#E6F4EC;color:#14573A}.b-warn{background:#FFF4DB;color:#7A5200}.b-bad{background:#FDECEA;color:#8A241A}
-.stext{flex:1;line-height:1.55}
-.sscore{flex:none;font-size:.82rem;color:#667585;min-width:46px;text-align:right}
-.src-head{display:flex;justify-content:space-between;gap:10px;font-size:.84rem;color:#51606f;margin-bottom:8px}
-.rank{background:#1F4E79;color:#fff;border-radius:6px;padding:1px 8px;font-weight:700;margin-right:8px}
-.src-cited{border-left:4px solid #1E8E5A}
-.src-text{font-size:.93rem;line-height:1.6;color:#2A3441}
-.src-tag{color:#14573A;font-weight:600}
-mark{background:#FFE9A8;padding:0 2px;border-radius:3px}
-.foot{color:#7A8794;font-size:.8rem;margin-top:26px;text-align:center}
-</style>"""
-st.markdown(CSS, unsafe_allow_html=True)
+THEME_PATH = Path(__file__).parent / "assets" / "theme.css"
+st.markdown(f"<style>{THEME_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Chargement des modèles (1 à 2 minutes la première fois)...")
 def load():
-    import models
-    models.get_embedder()
-    models.get_reranker()
+    """Charge les composants légers; les modèles restent différés jusqu'à leur usage."""
     import store
-    import generate  # charge aussi le modèle NLI (verify.py)
-    try:
-        import llm
-        llm.warmup()  # charge le LLM en mémoire à l'avance
-    except Exception:
-        pass  # Ollama éteint : l'erreur sera signalée à la première question
-    try:
-        import query_utils
-        query_utils.translate("Bonjour", "fr-en")  # charge le traducteur à l'avance (évite ~20 s à la 1re question en français)
-    except Exception:
-        pass
+    import generate  # les modèles seront chargés au premier appel de chaque étape
     return generate, store
 
 
@@ -142,12 +94,41 @@ names = {d["id"]: d["name"] for d in docs}
 doc_id = None
 
 with st.sidebar:
+    st.markdown('<div class="brand"><div class="brand-mark">✦</div><div><div class="brand-name">Assistant RAG</div>'
+                '<div class="brand-sub">DOCUMENT INTELLIGENCE</div></div></div>', unsafe_allow_html=True)
+    if st.session_state.get("_delete_notice"):
+        st.success(st.session_state.pop("_delete_notice"))
     st.markdown("### 📄 Documents")
     if docs:
         ids = [d["id"] for d in docs]
         if st.session_state.get("doc_id") not in ids:
             st.session_state["doc_id"] = ids[0]
         doc_id = st.selectbox("Document interrogé", ids, key="doc_id", format_func=lambda i: names[i])
+        st.markdown(f'<div class="doc-active"><span class="doc-dot"></span><span>Document actif · '
+                    f'{esc(names[doc_id])}</span></div>', unsafe_allow_html=True)
+
+    if docs:
+        if st.button("Supprimer ce PDF", key="request_delete_pdf", type="secondary"):
+            st.session_state["_confirm_delete_doc_id"] = doc_id
+        if st.session_state.get("_confirm_delete_doc_id") == doc_id:
+            with st.container(border=True):
+                st.markdown("**Confirmer la suppression**")
+                st.caption("Voulez-vous vraiment supprimer ce document ? Cette action est irréversible.")
+                confirm_col, cancel_col = st.columns(2)
+                if confirm_col.button("Confirmer", key="confirm_delete_pdf", type="primary"):
+                    try:
+                        store.delete_document(doc_id)
+                    except Exception as e:
+                        st.error(f"Échec de la suppression : {e}")
+                    else:
+                        st.session_state.pop("_confirm_delete_doc_id", None)
+                        st.session_state.pop("result", None)
+                        st.session_state.pop("q", None)
+                        st.session_state["_delete_notice"] = "PDF et passages associés supprimés."
+                        st.rerun()
+                if cancel_col.button("Annuler", key="cancel_delete_pdf"):
+                    st.session_state.pop("_confirm_delete_doc_id", None)
+                    st.rerun()
 
     with st.expander("➕ Ajouter un PDF", expanded=not docs):
         up = st.file_uploader("PDF", type="pdf", label_visibility="collapsed")
@@ -171,29 +152,38 @@ with st.sidebar:
                                       "plus large, mais plus lent sur CPU.")
         generate.REFUS_SEUIL = st.slider("Seuil de refus (score du reranker)", 0.0, 1.0, 0.10, 0.01,
                                          help="Sous ce score, le système refuse de répondre sans appeler le LLM.")
-        if doc_id and doc_id != "amazon":
-            if st.button("🗑️ Supprimer ce document"):
-                store.delete_document(doc_id)
-                st.session_state.pop("result", None)
-                st.rerun()
-
     st.caption("Tout fonctionne en local : aucun document ni question ne quitte cet ordinateur.")
 
-# ---------- en-tête ----------
-st.markdown('<div class="hero"><div class="hero-title">Assistant documentaire</div>'
-            '<div class="hero-sub">Des réponses citées, contrôlées phrase par phrase, '
-            'avec les passages sources affichés.</div></div>', unsafe_allow_html=True)
+# ---------- tableau de bord ----------
+total_chunks = sum(int(document.get("n_chunks", 0)) for document in docs)
+total_pages = sum(int(document.get("pages", 0)) for document in docs)
+st.markdown('<section class="welcome"><div class="eyebrow">Votre espace documentaire</div>'
+            '<h1>Bienvenue dans votre Assistant RAG</h1>'
+            '<p>Interrogez vos PDF en langage naturel. Chaque réponse est reliée à ses passages sources '
+            'et contrôlée avant affichage.</p></section>', unsafe_allow_html=True)
+metric_cols = st.columns(3)
+metric_cols[0].metric("Documents indexés", len(docs))
+metric_cols[1].metric("Passages disponibles", f"{total_chunks:,}".replace(",", " "))
+metric_cols[2].metric("Pages documentées", f"{total_pages:,}".replace(",", " "))
+st.markdown('<div class="section-heading"><h2>Une réponse documentée, de bout en bout</h2>'
+            '<span>Recherche hybride · citations · vérification NLI</span></div>', unsafe_allow_html=True)
+feature_cols = st.columns(3)
+features = [("⌕", "Recherche hybride", "Combine recherche vectorielle et BM25, puis reclasse les passages pertinents."),
+            ("✓", "Sources vérifiées", "Les affirmations sont vérifiées avec NLI et reliées aux pages sources."),
+            ("◈", "Traitement local", "Les documents et les questions restent dans votre environnement local.")]
+for column, (icon, title, description) in zip(feature_cols, features):
+    column.markdown(f'<div class="feature-card"><div class="feature-icon">{icon}</div>'
+                    f'<div class="feature-title">{title}</div><div class="feature-copy">{description}</div></div>',
+                    unsafe_allow_html=True)
 
 if not docs:
     st.info("Aucun document indexé. Ouvrez « Ajouter un PDF » dans la barre latérale.")
     st.stop()
 
 meta = next(d for d in docs if d["id"] == doc_id)
-chips = (f'<span class="chip">📘 {esc(meta["name"])}</span>'
-         f'<span class="chip">{meta["pages"]} pages</span>'
-         f'<span class="chip">{meta["n_chunks"]} passages</span>'
-         f'<span class="chip">langue : {esc(meta["lang"])}</span>')
-st.markdown(chips, unsafe_allow_html=True)
+st.markdown(f'<div class="section-heading"><h2>Document interrogé · {esc(meta["name"])}</h2>'
+            f'<span>{meta["pages"]} pages · {meta["n_chunks"]} passages · {esc(meta["lang"])}</span></div>',
+            unsafe_allow_html=True)
 if meta["lang"] not in ("en", "fr"):
     st.warning("La langue de ce document n'est ni le français ni l'anglais : "
                "les questions ne sont pas traduites et la qualité de la recherche peut baisser.")
@@ -211,6 +201,8 @@ if doc_id == "amazon":
             st.session_state["q"] = ex
             run_now = True
 
+st.markdown('<div class="section-heading"><h2>Posez votre question</h2>'
+            '<span>Réponse avec citations et contrôle des sources</span></div>', unsafe_allow_html=True)
 with st.form("ask", border=False):
     c_in, c_btn = st.columns([5, 1], vertical_alignment="bottom")
     question = c_in.text_input("Votre question", key="q",
@@ -253,7 +245,9 @@ if res and res.get("doc_id") == doc_id:
     cited = {int(n) for n in re.findall(r"\[(\d+)\]", res["answer"])}
 
     with tab_ans:
-        st.markdown(f"**Question :** {esc(res['asked'])}")
+        st.markdown(f'<div class="chat-user"><div class="chat-label">Votre question</div>'
+                    f'{esc(res["asked"])}</div>', unsafe_allow_html=True)
+        st.markdown('<div class="chat-label">ASSISTANT RAG · RÉPONSE CONTRÔLÉE</div>', unsafe_allow_html=True)
         if verdict == "validée":
             st.markdown('<div class="verdict v-ok"><div class="v-icon">✔</div><div><div class="v-title">Réponse validée</div>'
                         '<div class="v-sub">Chaque phrase est soutenue par les passages cités.</div></div></div>',
@@ -264,22 +258,31 @@ if res and res.get("doc_id") == doc_id:
                         f'<div class="v-sub">{bad} phrase(s) sur {len(sents)} à vérifier : voir l\'onglet Vérification.</div></div></div>',
                         unsafe_allow_html=True)
         else:
-            st.markdown(f'<div class="verdict v-bad"><div class="v-icon">✖</div><div><div class="v-title">Réponse refusée</div>'
+            title = "Réponse contredite" if verdict == "contredite" else "Réponse refusée"
+            st.markdown(f'<div class="verdict v-bad"><div class="v-icon">✖</div><div><div class="v-title">{title}</div>'
                         f'<div class="v-sub">{esc(res.get("reason") or "aucune phrase soutenue par les sources")}</div></div></div>',
                         unsafe_allow_html=True)
 
-        st.markdown(f'<div class="card answer">{cite_badges(res["answer"])}</div>', unsafe_allow_html=True)
+        if res["answer"].strip():
+            st.markdown(f'<div class="card answer">{cite_badges(res["answer"])}</div>', unsafe_allow_html=True)
+        else:
+            st.warning("Aucune affirmation n'a été retenue dans la réponse affichée.")
+        if res.get("translation_nli_note"):
+            st.info(res["translation_nli_note"])
+        if res.get("omitted_claims"):
+            st.caption(f"{len(res['omitted_claims'])} affirmation(s) non soutenue(s) ou contredite(s) ont été écartées. "
+                       "Le détail et les raisons sont visibles dans l'onglet Vérification.")
         if res.get("auto_cited"):
-            st.caption("Le modèle n'a pas produit de citations : elles ont été retrouvées automatiquement par le "
-                       "vérificateur, qui associe chaque phrase au passage qui la soutient.")
+            st.caption("Une ou plusieurs affirmations n'avaient pas de citation exploitable : le vérificateur a "
+                       "attribué les passages qui les soutiennent et les affiche dans le détail.")
 
-        k = [kpi("Score d'ancrage", f"{avg * 100:.0f} %", avg * 100) if avg is not None else kpi("Score d'ancrage", "n/a"),
-             kpi("Pertinence des sources", f"{res['best_score']:.2f}", min(res["best_score"], 1) * 100),
+        k = [kpi("Score NLI", f"{avg:.2f}" if avg is not None else "n/a"),
+             kpi("Score de classement", f"{res['best_score']:.2f}"),
              kpi("Temps de réponse", f"{res['seconds']:.0f} s" + (" (cache)" if res.get("cached") else "")),
              kpi("Langue de la question", esc(res["lang"]))]
         st.markdown('<div class="kpis">' + "".join(k) + "</div>", unsafe_allow_html=True)
-        st.caption("Le score d'ancrage est la moyenne des scores du modèle de vérification (NLI) sur les phrases "
-                   "de la réponse. Ce n'est pas une probabilité calibrée : fiez-vous d'abord aux sources.")
+        st.caption("Le score NLI est la sortie softmax de la classe d'implication du modèle. Il n'est pas calibré "
+                   "et ne représente pas une probabilité de vérité.")
 
         if st.button("🚩 Signaler une réponse erronée", disabled=st.session_state.get("flagged", False)):
             log_event("flag", res)
@@ -288,34 +291,47 @@ if res and res.get("doc_id") == doc_id:
 
     with tab_ver:
         if sents:
-            style = {"soutenue": ("b-ok", "Soutenue"), "mal attribuée": ("b-warn", "Mal attribuée"),
+            style = {"soutenue": ("b-ok", "Soutenue"), "partiellement soutenue": ("b-warn", "Partiellement soutenue"),
+                     "mal attribuée": ("b-warn", "Citation incorrecte"),
+                     "contredite": ("b-bad", "Contredite"),
                      "non soutenue": ("b-bad", "Non soutenue"), "non citée": ("b-bad", "Non citée")}
             rows = ""
             for s in sents:
                 cls, lab = style[s["status"]]
-                if s.get("auto"):
-                    lab += " (citation ajoutée)"
-                rows += (f'<div class="srow"><span class="badge {cls}">{lab}</span>'
-                         f'<div class="stext">{esc(s["text"])}</div>'
-                         f'<div class="sscore">{s["support"] * 100:.0f} %</div></div>')
+                if s.get("claims"):
+                    for claim in s["claims"]:
+                        claim_cls, claim_lab = style[claim["status"]]
+                        if claim.get("auto"):
+                            claim_lab += " · citation attribuée automatiquement"
+                        elif claim["status"] == "mal attribuée":
+                            claim_lab += " · référence finale corrigée"
+                        cited_text = ", ".join(f"[{i}]" for i in claim["original_cited"]) or "aucune"
+                        support_text = ", ".join(f"[{i}]" for i in claim["supporting_passages"]) or "aucun"
+                        rows += (f'<div class="srow"><span class="badge {claim_cls}">{claim_lab}</span>'
+                                 f'<div class="stext">{esc(claim["text"])}'
+                                 f'<div class="v-sub">Cité : {esc(cited_text)} · Passages soutenants : {esc(support_text)}</div></div>'
+                                 f'<div class="sscore">Score NLI {claim["support"]:.2f}</div></div>')
             st.markdown(f'<div class="card">{rows}</div>', unsafe_allow_html=True)
-            st.caption("Soutenue : un passage cité implique la phrase. Mal attribuée : la phrase est vraie mais "
-                       "soutenue par un autre passage que celui cité. Non soutenue : aucun passage ne l'implique "
-                       "(risque d'hallucination). Non citée : la phrase n'a pas de citation.")
+            st.caption("Soutenue : au moins un passage cité soutient l'affirmation. Partiellement soutenue : "
+                       "seule une partie de la phrase est soutenue. Citation incorrecte : un autre passage soutient "
+                       "l'affirmation, mais pas la référence fournie. Contredite : au moins un passage présente une "
+                       "information incompatible avec l'affirmation. Non soutenue : aucun passage récupéré ne "
+                       "l'implique. Les scores NLI ne sont pas calibrés et ne représentent pas des probabilités de vérité.")
         else:
             st.info("Pas de vérification phrase par phrase : la réponse a été refusée avant cette étape.")
 
     with tab_src:
+        st.markdown(f'<div class="section-heading"><h2>Passages retrouvés dans {esc(res["doc"])}</h2>'
+                    '<span>Pages et scores issus de la recherche</span></div>', unsafe_allow_html=True)
         for i, p in enumerate(res["passages"], 1):
-            claims = [s["text"] for s in sents
-                      if (s["status"] == "soutenue" and i in s["cited"])
-                      or (s["status"] == "mal attribuée" and s["best_passage"] == i)]
+            claims = [claim["text"] for s in sents for claim in s.get("claims", [])
+                      if i in claim["supporting_passages"]]
             tag = '<span class="src-tag">✔ citée dans la réponse</span>' if i in cited else ""
             where = esc(" › ".join(x for x in (p["article"], p["section"]) if x))
             pages = f'{p["page_start"]}-{p["page_end"]}' if p["page_end"] != p["page_start"] else f'{p["page_start"]}'
             st.markdown(
                 f'<div class="card {"src-cited" if i in cited else ""}"><div class="src-head">'
-                f'<div><span class="rank">{i}</span>page {pages} · {where}</div>'
+                f'<div><span class="rank">{i}</span>{esc(res["doc"])} · page {pages} · {where}</div>'
                 f'<div>{tag} &nbsp; pertinence {p["score"]:.2f}</div></div>'
                 f'<div class="src-text">{highlight(p["text"], claims)}</div></div>',
                 unsafe_allow_html=True)
@@ -329,6 +345,7 @@ if res and res.get("doc_id") == doc_id:
             f"- **Meilleur score du reranker** : {res['best_score']:.3f} (seuil de refus : {generate.REFUS_SEUIL:.2f})\n"
             f"- **Temps** : total {res['seconds']:.1f} s{' (réponse en cache)' if res.get('cached') else ''}\n"
             f"    - traduction de la question : {res.get('timings', {}).get('traduction', 0):.1f} s\n"
+            f"    - traduction de la réponse : {res.get('t_answer_translation', 0):.1f} s\n"
             f"    - recherche (vectorielle + BM25) : {res.get('timings', {}).get('recherche', 0):.1f} s\n"
             f"    - reranking : {res.get('timings', {}).get('reranking', 0):.1f} s\n"
             f"    - génération (LLM) : {res.get('t_llm', 0):.1f} s\n"

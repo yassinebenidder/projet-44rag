@@ -1,0 +1,13 @@
+streamlit==1.69.0
+chromadb==1.5.9
+rank-bm25==0.2.2
+numpy==2.5.5
+sentence-transformers==6.3.0
+transformers==5.27.1
+safetensors==0.8.0
+sentencepiece==0.2.3
+sacremoses==0.2.0
+torch==2.16.0+cpu
+requests==2.34.2
+langdetect==1.0.9
+PyMuPDF==2.3
