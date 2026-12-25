@@ -1,17 +1,48 @@
+﻿# Environnements
 .venv/
 .venv-validation/
+env/
+venv/
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+
+# Tests et couverture
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# Secrets et configuration locale
 .env
+.envrc
 .streamlit/secrets.toml
+
+# Base de données et index locaux
 chroma_db/
+
 # Points de restauration
 .restorepoints/
 
-# Logs locaux
+# Journaux
 audit_log.jsonl
+*.log
 
 # Fichiers temporaires
-*.log
 .DS_Store
 Thumbs.db
+tempCodeRunnerFile.py
+
+# Construction et distribution
+build/
+dist/
+.eggs/
+wheels/
