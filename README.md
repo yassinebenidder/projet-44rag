@@ -104,3 +104,9 @@ python evaluate.py --run --name essai_local
 
 Le meilleur seuil calculé sur ce jeu reste exploratoire et ne doit pas être
 reporté dans le vérificateur sans validation sur des annotations indépendantes.
+
+## 🏗️ Architecture du projet
+
+Le diagramme suivant présente l'architecture globale de notre application RAG, depuis l'importation des documents PDF jusqu'à la génération et l'évaluation des réponses.
+
+![Architecture du projet RAG](docs/architecture.png)
