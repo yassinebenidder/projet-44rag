@@ -9,7 +9,7 @@ import streamlit as st
 
 import config
 
-st.set_page_config(page_title="Assistant documentaire", page_icon="📄", layout="wide")
+st.set_page_config(page_title="DocProof", page_icon="📄", layout="wide")
 
 AUDIT_LOG = "audit_log.jsonl"
 
@@ -94,8 +94,8 @@ names = {d["id"]: d["name"] for d in docs}
 doc_id = None
 
 with st.sidebar:
-    st.markdown('<div class="brand"><div class="brand-mark">✦</div><div><div class="brand-name">Assistant RAG</div>'
-                '<div class="brand-sub">DOCUMENT INTELLIGENCE</div></div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="brand"><div class="brand-mark">✦</div><div><div class="brand-name">DocProof</div>'
+                '<div class="brand-sub">Assistant RAG documentaire avec vérification des sources</div></div></div>', unsafe_allow_html=True)
     if st.session_state.get("_delete_notice"):
         st.success(st.session_state.pop("_delete_notice"))
     st.markdown("### 📄 Documents")
@@ -158,8 +158,8 @@ with st.sidebar:
 total_chunks = sum(int(document.get("n_chunks", 0)) for document in docs)
 total_pages = sum(int(document.get("pages", 0)) for document in docs)
 st.markdown('<section class="welcome"><div class="eyebrow">Votre espace documentaire</div>'
-            '<h1>Bienvenue dans votre Assistant RAG</h1>'
-            '<p>Interrogez vos PDF en langage naturel. Chaque réponse est reliée à ses passages sources '
+            '<h1>DocProof</h1>'
+            '<p>Assistant RAG documentaire avec vérification des sources. Interrogez vos PDF en langage naturel. Chaque réponse est reliée à ses passages sources '
             'et contrôlée avant affichage.</p></section>', unsafe_allow_html=True)
 metric_cols = st.columns(3)
 metric_cols[0].metric("Documents indexés", len(docs))
@@ -220,6 +220,10 @@ if (submitted or run_now) and question.strip():
             draft.markdown(f"*Brouillon en cours de rédaction :* {text}")
         try:
             res = generate.answer(question.strip(), doc_id, on_step=on_step, on_token=on_token)
+        except requests.exceptions.Timeout:
+            status.update(label="Délai de génération dépassé", state="error")
+            st.error("La génération a dépassé 35 s. Essayez une question plus courte ou le mode Rapide.")
+            res = None
         except requests.exceptions.ConnectionError:
             status.update(label="Ollama injoignable", state="error")
             st.error("Impossible de joindre Ollama. Ouvrez l'application Ollama (icône de lama près de l'horloge), "
@@ -247,7 +251,7 @@ if res and res.get("doc_id") == doc_id:
     with tab_ans:
         st.markdown(f'<div class="chat-user"><div class="chat-label">Votre question</div>'
                     f'{esc(res["asked"])}</div>', unsafe_allow_html=True)
-        st.markdown('<div class="chat-label">ASSISTANT RAG · RÉPONSE CONTRÔLÉE</div>', unsafe_allow_html=True)
+        st.markdown('<div class="chat-label">DOCPROOF · RÉPONSE CONTRÔLÉE</div>', unsafe_allow_html=True)
         if verdict == "validée":
             st.markdown('<div class="verdict v-ok"><div class="v-icon">✔</div><div><div class="v-title">Réponse validée</div>'
                         '<div class="v-sub">Chaque phrase est soutenue par les passages cités.</div></div></div>',

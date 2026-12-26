@@ -1,4 +1,6 @@
-# Assistant RAG documentaire
+# DocProof
+
+Assistant RAG documentaire avec vérification des sources
 
 Application locale de questions-réponses sur des PDF, avec recherche hybride
 (Chroma + BM25), reranking, génération locale par Ollama et vérification NLI
