@@ -1,0 +1,768 @@
+% =====================================================================
+%  RAPPORT FINAL DU PROJET DE FIN DE MODULE (PFA)
+%  Module : Développement et déploiement d'applications intelligentes
+%  Gabarit à remplir par l'équipe
+% =====================================================================
+%  MODE D'EMPLOI
+%  1. Remplissez les PARAMÈTRES DU PROJET ci-dessous.
+%  2. Déposez votre logo dans figures/logo.png (ou .jpg, ou .pdf).
+%     Sans ce fichier, un cadre « LOGO » s'affiche à sa place.
+%     Photo de l'équipe (dernière page) : figures/photo-equipe.jpg.
+%  3. Remplacez chaque champ \aremplir{...} par votre texte.
+%     Le nombre de champs restants s'affiche dans la page de
+%     vérification (fin du document) et dans le journal de compilation.
+%  4. Longueur : 20 pages au maximum hors annexes, page de titre
+%     non comptée (numéro de page des Références <= 20).
+%     Un avertissement apparaît dans le journal en cas de dépassement.
+%  5. Version rendue : décommentez la ligne \consignesfalse.
+%     Les consignes et la liste de vérification disparaissent.
+%  6. Compilation : pdflatex rapport-final.tex, deux fois
+%     (ou Overleaf avec le compilateur pdfLaTeX).
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------
+% INTERRUPTEUR DES CONSIGNES
+% ---------------------------------------------------------------------
+\newif\ifconsignes
+%\consignestrue    % version de travail : consignes visibles
+\consignesfalse     % version rendue : décommentez cette ligne
+
+% ---------------------------------------------------------------------
+% PAQUETS
+% ---------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\IfFileExists{french.ldf}{\usepackage[french]{babel}}{%
+  % babel-french absent : noms des éléments fixés à la main
+  \renewcommand{\contentsname}{Table des matières}%
+  \renewcommand{\figurename}{Figure}%
+  \renewcommand{\tablename}{Tableau}%
+  \renewcommand{\refname}{Références}%
+  \renewcommand{\appendixname}{Annexe}%
+  \renewcommand{\listfigurename}{Liste des figures}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+}
+\usepackage[a4paper,top=2.9cm,bottom=2.4cm,left=2.5cm,right=2.5cm,
+            headheight=36pt,headsep=10pt,footskip=28pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage{booktabs,tabularx,array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{microtype}
+\DisableLigatures[-]{family=tt*}  % garde « -- » tel quel dans les commandes
+\usepackage{xurl}
+\usepackage{refcount}
+\usepackage{hyperref}
+
+% ---------------------------------------------------------------------
+% COULEURS
+% ---------------------------------------------------------------------
+\definecolor{principal}{RGB}{0,62,116}
+\definecolor{accent}{RGB}{0,118,118}
+\definecolor{arem}{RGB}{178,34,34}
+\definecolor{gris}{RGB}{105,105,105}
+\definecolor{fondcode}{RGB}{245,247,250}
+
+\hypersetup{colorlinks=true, linkcolor=principal, urlcolor=accent,
+            citecolor=principal, pdftitle={Rapport final du projet de fin de module},
+            pdfsubject={Projet de Capstone en Date Science}}
+
+% ---------------------------------------------------------------------
+% CHAMPS À REMPLIR : \aremplir{indication}
+% Chaque champ affiché est compté ; le total est donné en fin de document.
+% ---------------------------------------------------------------------
+\newcounter{champs}
+\newif\ifcompter \comptertrue
+\newcommand{\aremplir}[1]{%
+  \ifcompter\stepcounter{champs}\fi
+  \textcolor{arem}{\textbf{[}\,\textit{#1}\,\textbf{]}}}
+\makeatletter
+\providecommand{\NbChamps}{?}
+\AtEndDocument{%
+  \immediate\write\@auxout{\string\gdef\string\NbChamps{\the\c@champs}}%
+  \ifnum\c@champs>0
+    \PackageWarningNoLine{rapport-final}{Il reste \the\c@champs\space champ(s) a remplir}%
+  \fi}
+\makeatother
+
+% ---------------------------------------------------------------------
+% PARAMÈTRES DU PROJET (à remplir)
+% Pour une URL, écrivez par exemple \url{https://github.com/compte/depot}
+% ---------------------------------------------------------------------
+\newcommand{\Etablissement}{EMSI}
+\newcommand{\Filiere}{5IIR G3}
+\newcommand{\Module}{Développement et déploiement d'applications intelligentes}
+\newcommand{\AnneeUniv}{2026-2027}
+\newcommand{\TitreProjet}{DocProof : assistant RAG documentaire sécurisé}
+\newcommand{\TitreCourt}{DocProof}
+\newcommand{\NumEquipe}{44}
+\newcommand{\Encadrement}{A. Larhlimi}
+\newcommand{\DateRemise}{25/12/2026}
+\newcommand{\DepotGit}{\url{https://github.com/yassinebenidder/projet-44rag}}
+\newcommand{\TagVersion}{v1.0}
+
+% ---------------------------------------------------------------------
+% RÈGLE DE LONGUEUR : pages hors annexes, page de titre non comptée.
+% Contrôle : numéro de page de la fin des Références (étiquette fin-corps).
+% ---------------------------------------------------------------------
+\newcommand{\PagesMax}{20}
+\AtEndDocument{%
+  \ifnum\getpagerefnumber{fin-corps}>\PagesMax\relax
+    \PackageWarningNoLine{rapport-final}{Le rapport depasse \PagesMax\space pages hors annexes (\getpagerefnumber{fin-corps} pages)}%
+  \fi}
+
+% ---------------------------------------------------------------------
+% CONSIGNES : \consigne{texte}, visibles seulement avec \consignestrue
+% ---------------------------------------------------------------------
+\newtcolorbox{boiteconsigne}{enhanced, breakable,
+  colback=principal!5, colframe=principal!70, boxrule=0pt, leftrule=3pt,
+  arc=0pt, outer arc=0pt, left=7pt, right=7pt, top=4pt, bottom=4pt,
+  before skip=6pt, after skip=9pt, fontupper=\small\color{black!82}}
+\newcommand{\consigne}[1]{%
+  \ifconsignes
+    \begin{boiteconsigne}%
+      {\sffamily\bfseries\color{principal}Consigne.}\enspace #1%
+    \end{boiteconsigne}%
+  \fi}
+
+% ---------------------------------------------------------------------
+% LOGO : figures/logo.png, .jpg ou .pdf ; sinon cadre de remplacement
+% \Logo{options includegraphics}{largeur du cadre}{hauteur du cadre}
+% ---------------------------------------------------------------------
+\def\FichierLogo{}
+\IfFileExists{figures/logo.png}{\def\FichierLogo{figures/logo.png}}{%
+\IfFileExists{figures/logo.jpg}{\def\FichierLogo{figures/logo.jpg}}{%
+\IfFileExists{figures/logo.jpeg}{\def\FichierLogo{figures/logo.jpeg}}{%
+\IfFileExists{figures/logo.pdf}{\def\FichierLogo{figures/logo.pdf}}{}}}}
+\newcommand{\Logo}[3]{%
+  \ifx\FichierLogo\empty
+    \tikz\node[draw=gris, dashed, minimum width=#2, minimum height=#3,
+               inner sep=0pt, font=\sffamily\scriptsize\color{gris}]{LOGO};%
+  \else
+    \includegraphics[#1]{\FichierLogo}%
+  \fi}
+
+% ---------------------------------------------------------------------
+% IMAGES : \ImageOuCadre{nom sans extension}{largeur}{hauteur du cadre}{texte}
+% Cherche figures/<nom>.png, .jpg puis .pdf ; sinon affiche un cadre.
+% ---------------------------------------------------------------------
+\newcommand{\ImageOuCadre}[4]{%
+  \IfFileExists{figures/#1.png}{\includegraphics[width=#2]{figures/#1.png}}{%
+  \IfFileExists{figures/#1.jpg}{\includegraphics[width=#2]{figures/#1.jpg}}{%
+  \IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{figures/#1.pdf}}{%
+    \tikz\node[draw=gris, dashed, rounded corners=2pt, minimum width=#2,
+               minimum height=#3, align=center,
+               font=\sffamily\small\color{gris}]{#4};}}}}
+
+% Squelette d'architecture, affiché tant que figures/architecture.* n'existe pas
+\newcommand{\SqueletteArchitecture}{%
+\begin{tikzpicture}[
+    boite/.style={draw=principal, thick, rounded corners=3pt, fill=principal!6,
+                  minimum width=2.4cm, minimum height=1.3cm, align=center,
+                  font=\sffamily\small},
+    fl/.style={-{Stealth[length=2.5mm]}, thick, principal!80}]
+  \node[boite] (u) {Utilisateur};
+  \node[boite, right=0.75cm of u] (i) {Interface\\[-1pt]{\scriptsize\color{gris}(à préciser)}};
+  \node[boite, right=0.75cm of i] (a) {API\\[-1pt]{\scriptsize\color{gris}(à préciser)}};
+  \node[boite, right=0.75cm of a] (m) {Agent\\ou modèle};
+  \node[boite, below=0.9cm of m] (o) {Outils\\et données};
+  \node[boite, below=0.9cm of a] (j) {Journaux\\et suivi};
+  \draw[fl] (u) -- (i);
+  \draw[fl] (i) -- (a);
+  \draw[fl] (a) -- (m);
+  \draw[fl] (m) -- (o);
+  \draw[fl, dashed] (a) -- (j);
+  \node[draw=gris, dashed, rounded corners=4pt, inner sep=8pt,
+        fit=(i) (a) (m) (o) (j),
+        label={[font=\sffamily\scriptsize\color{gris}]above:conteneurs (Docker Compose, si utilisé)}] {};
+\end{tikzpicture}}
+\newcommand{\FigureArchitecture}{%
+  \IfFileExists{figures/architecture.png}{\includegraphics[width=0.95\linewidth]{figures/architecture.png}}{%
+  \IfFileExists{figures/architecture.jpg}{\includegraphics[width=0.95\linewidth]{figures/architecture.jpg}}{%
+  \IfFileExists{figures/architecture.pdf}{\includegraphics[width=0.95\linewidth]{figures/architecture.pdf}}{%
+    \SqueletteArchitecture}}}}
+
+% Photo de l'équipe (dernière page) : figures/photo-equipe.jpg, .jpeg ou .png
+\def\FichierPhoto{}
+\IfFileExists{figures/photo-equipe.jpg}{\def\FichierPhoto{figures/photo-equipe.jpg}}{%
+\IfFileExists{figures/photo-equipe.jpeg}{\def\FichierPhoto{figures/photo-equipe.jpeg}}{%
+\IfFileExists{figures/photo-equipe.png}{\def\FichierPhoto{figures/photo-equipe.png}}{}}}
+\newcommand{\PhotoEquipe}{%
+  \ifx\FichierPhoto\empty
+    \tikz\node[draw=gris, dashed, rounded corners=2pt, minimum width=0.85\linewidth,
+               minimum height=9.5cm, align=center, font=\sffamily\small\color{gris}]
+               {Photo de l'équipe à déposer :\\figures/photo-equipe.jpg};%
+  \else
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.8pt}%
+     \fcolorbox{principal!60}{white}{\includegraphics[width=0.9\linewidth,height=12.5cm,keepaspectratio]{\FichierPhoto}}}%
+  \fi}
+
+% ---------------------------------------------------------------------
+% MISE EN PAGE
+% ---------------------------------------------------------------------
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\renewcommand{\arraystretch}{1.3}
+\setlist{itemsep=2pt, topsep=4pt}
+
+\titleformat{\section}[block]{\Large\bfseries\sffamily\color{principal}}
+  {\thesection}{0.8em}{}[\vspace{2pt}{\color{principal!60}\titlerule[0.6pt]}]
+\titleformat{\subsection}{\large\bfseries\sffamily\color{principal}}
+  {\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\sffamily}
+  {\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{3ex plus 1ex minus .3ex}{1.6ex}
+\titlespacing*{\subsection}{0pt}{2.4ex plus .8ex minus .2ex}{1ex}
+
+\captionsetup{font=small, labelfont={bf,sf,color=principal}, labelsep=period}
+\captionsetup[table]{position=top, skip=4pt}
+
+% En-têtes et pieds de page (les champs n'y sont pas comptés)
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\compterfalse\Logo{height=0.75cm}{1.6cm}{0.75cm}}
+\fancyhead[R]{\compterfalse\small\sffamily\color{gris}\Module \enspace|\enspace \AnneeUniv}
+\fancyfoot[L]{\compterfalse\small\sffamily\color{gris}\TitreCourt}
+\fancyfoot[C]{\compterfalse\small\sffamily\color{gris}Équipe \NumEquipe}
+\fancyfoot[R]{\small\sffamily\color{gris}\thepage\,/\,\pageref*{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{principal!60}\leaders\hrule height\headrulewidth\hfill}}
+
+% Tableaux
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\entete}[1]{\textbf{\sffamily #1}}
+\newcommand{\ligneentete}{}
+
+% ---------------------------------------------------------------------
+% CODE
+% ---------------------------------------------------------------------
+\lstdefinelanguage{PowerShell}{
+  morekeywords={function,param,if,else,elseif,foreach,for,while,return,try,catch},
+  morekeywords=[2]{git,docker,python,pip,curl.exe,Copy-Item,Set-Location,
+                   Invoke-RestMethod,Test-Path,Get-Content},
+  sensitive=false, morecomment=[l]{\#}, morestring=[b]", morestring=[b]'}
+\lstdefinelanguage{YAML}{
+  keywords={true,false,null}, sensitive=false,
+  morecomment=[l]{\#}, morestring=[b]", morestring=[b]'}
+\lstset{
+  basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{fondcode},
+  frame=l, framerule=2pt, rulecolor=\color{principal!45},
+  xleftmargin=10pt, framexleftmargin=0pt, framesep=6pt, aboveskip=8pt, belowskip=8pt,
+  breaklines=true, columns=fullflexible, keepspaces=true, upquote=true,
+  showstringspaces=false, tabsize=4,
+  keywordstyle=\color{principal}\bfseries, keywordstyle=[2]\color{accent}\bfseries,
+  commentstyle=\color{gris}\itshape, stringstyle=\color{arem!85!black},
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {ë}{{\"e}}1 {à}{{\`a}}1
+           {â}{{\^a}}1 {ç}{{\c c}}1 {ù}{{\`u}}1 {û}{{\^u}}1 {ô}{{\^o}}1
+           {î}{{\^i}}1 {ï}{{\"i}}1 {É}{{\'E}}1 {È}{{\`E}}1 {À}{{\`A}}1
+           {Ç}{{\c C}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1
+}
+\renewcommand{\lstlistingname}{Code}
+
+% =====================================================================
+\begin{document}
+\begin{titlepage}
+\centering
+\Logo{width=10cm,height=3cm,keepaspectratio}{4cm}{2.4cm}\par
+\vspace{0.8cm}{\large\sffamily\Etablissement\par}\vspace{3pt}{\sffamily\color{gris}\Filiere\par}
+\vspace{1.1cm}{\sffamily\color{principal}Module « \Module{} »\par}\vspace{2pt}{\sffamily\color{gris}Année universitaire \AnneeUniv\par}
+\vspace{1.3cm}{\color{principal}\rule{\linewidth}{1.2pt}\par}\vspace{0.45cm}
+{\LARGE\bfseries\sffamily\color{principal}Rapport final du projet de fin de module\par}\vspace{0.55cm}
+{\Large\sffamily\TitreProjet\par}\vspace{0.35cm}{\color{principal}\rule{\linewidth}{1.2pt}\par}
+\vspace{1cm}{\large\sffamily\bfseries Équipe \NumEquipe\par}\vspace{0.4cm}
+\begin{tabular}{@{}L{6.2cm}L{6.2cm}@{}}
+\toprule
+\entete{Membre} & \entete{Rôle principal dans l'équipe}\\
+\midrule
+Yassmine Niazi & Responsable RAG\\
+Yassine Benidir & Responsable interface\\
+\bottomrule
+\end{tabular}
+\vfill
+\begin{tabular}{@{}r@{\quad}l@{}}
+\textbf{Encadrement :} & \Encadrement\\
+\textbf{Date de remise :} & \DateRemise\\
+\textbf{Dépôt GitHub :} & \DepotGit\\
+\textbf{Version rendue :} & \TagVersion\\
+\end{tabular}
+\end{titlepage}
+
+\section*{Résumé}
+DocProof répond au besoin de consulter de façon fiable des documents PDF : l'utilisateur pose une question en français ou en anglais et obtient une réponse appuyée sur les passages du document. La solution associe une interface Streamlit, une recherche hybride dense et BM25, un reranker multilingue, une génération locale avec Ollama (Qwen 2.5 1.5B) et une vérification NLI des affirmations. Sur 24 questions, la calibration exploratoire du seuil de refus atteint au mieux 83,3\,\% d'exactitude, et 79,2\,\% au seuil par défaut de 0,10. La principale limite est la petite taille du jeu d'évaluation ; les PDF scannés ne sont pas pris en charge.
+
+\medskip
+\textbf{Mots-clés :} RAG, recherche hybride, Ollama, Qwen, NLI, Streamlit
+
+\clearpage
+\tableofcontents
+\clearpage
+
+\section{Introduction}\label{sec:intro}
+\subsection{Contexte et problème}
+\textbf{Sujet :} hors catalogue, assistant RAG documentaire sécurisé.
+
+La lecture de documents techniques ou juridiques est longue, et les réponses sont difficiles à retrouver ou à relier à leur source. Le projet propose une application locale qui importe un PDF textuel, recherche les passages pertinents et produit une réponse vérifiée. Une solution à base d'IA est pertinente parce qu'elle combine la compréhension du langage naturel, la recherche sémantique et le contrôle explicite des affirmations.
+
+\subsection{Utilisateur cible et scénario d'usage}
+\textbf{Utilisateur cible :} analyste, juriste, étudiant ou chef de projet qui interroge un rapport depuis un poste Windows, avec une exigence de traçabilité.
+
+\textbf{Scénario :}
+\begin{enumerate}
+  \item L'utilisateur ouvre DocProof et choisit un PDF indexé.
+  \item Il pose une question en français ou en anglais.
+  \item Le système recherche les passages, rédige un brouillon localement et vérifie les affirmations.
+  \item L'utilisateur consulte la réponse, le verdict, les citations et les passages sources.
+\end{enumerate}
+\subsection{Objectifs mesurables}\label{sec:objectifs}
+Le tableau~\ref{tab:objectifs} reprend les objectifs du projet.
+\begin{table}[H]
+\centering\small
+\caption{Objectifs du projet}\label{tab:objectifs}
+\begin{tabularx}{\linewidth}{@{}L{0.8cm}YL{3cm}L{2cm}L{2.6cm}@{}}
+\toprule
+\entete{N°} & \entete{Objectif} & \entete{Indicateur} & \entete{Cible} & \entete{Atteint ?}\\
+\midrule
+O1 & Répondre avec des citations & Réponses sur les 18 questions avec réponse & $\geq$ 75\,\% & Non mesuré de bout en bout\\
+O2 & Refuser les questions hors corpus & Refus corrects sur 6 questions & $\geq$ 4/6 & Partiel : 3/6 au seuil 0,10\\
+O3 & Fonctionner sur CPU local & Question traitée sans erreur & $<$ 120\,s & Partiel : 105\,s et 339\,s sur deux essais\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cahier des charges}\label{sec:cdc}
+\subsection{Exigences fonctionnelles}\label{sec:ef}
+\begin{table}[H]
+\centering\small
+\caption{Exigences fonctionnelles}\label{tab:ef}
+\begin{tabularx}{\linewidth}{@{}L{1cm}YL{1.6cm}L{1.9cm}L{3.9cm}@{}}
+\toprule
+\entete{ID} & \entete{Exigence} & \entete{Priorité} & \entete{Statut final} & \entete{Preuve}\\
+\midrule
+EF1 & Importer et indexer un PDF textuel & MVP & Fait & \path{store.py}, \path{test_store_batches.py}\\
+EF2 & Recherche dense, BM25 et reranking & MVP & Fait & \path{retrieval.py}, \path{test_ranking_utils.py}\\
+EF3 & Réponse en français ou anglais avec citations & MVP & Fait & \path{generate.py}, \path{test_verified_answer.py}\\
+EF4 & Vérification NLI des affirmations & MVP & Fait & \path{verify.py}, \path{test_verify.py}\\
+EF5 & Refuser une question sans réponse & MVP & Partiel & tableau~\ref{tab:resultats}\\
+EF6 & Supprimer un document & Bonus & Fait & \path{store.py}, \path{test_store_batches.py}\\
+EF7 & Historique local des interactions & Bonus & Fait & onglet Historique\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Exigences non fonctionnelles}
+\begin{table}[H]
+\centering\small
+\caption{Exigences non fonctionnelles}\label{tab:enf}
+\begin{tabularx}{\linewidth}{@{}L{1.1cm}L{2.6cm}YL{2.1cm}L{2.9cm}@{}}
+\toprule
+\entete{ID} & \entete{Catégorie} & \entete{Exigence} & \entete{Cible} & \entete{Mesure obtenue}\\
+\midrule
+ENF1 & Performance & Réponse sur CPU & $<$ 120\,s & 105\,s et 339\,s\\
+ENF2 & Sécurité & Aucun document envoyé à un service externe & 100\,\% local & Ollama et modèles locaux\\
+ENF3 & Reproductibilité & Versions verrouillées & Python 3.12 & \path{requirements-lock.txt}\\
+ENF4 & Robustesse & Tests automatisés & Aucun échec & 59 réussis, 8 ignorés\\
+ENF5 & Sécurité & Secrets hors du dépôt & Aucun secret suivi & règles \path{.gitignore}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Évolution du périmètre}
+Le périmètre initial prévoyait un assistant documentaire local. Trois ajouts importants ont suivi : la traduction français-anglais, la vérification NLI des citations et l'import ou la suppression de PDF. La fiche de cadrage envisageait le corpus SQuAD 2.0 et excluait le reranking avancé : le projet utilise finalement des PDF réels et un reranker. L'OCR n'a pas été intégré : les PDF scannés sont refusés.
+
+\section{Architecture}\label{sec:archi}
+\subsection{Vue d'ensemble}
+La figure~\ref{fig:archi} présente les composants et leurs échanges.
+\begin{figure}[H]
+\centering
+\FigureArchitecture
+\caption{Architecture générale de l'application}\label{fig:archi}
+\end{figure}
+\begin{itemize}
+  \item \textbf{Streamlit} reçoit les questions et affiche les réponses, la vérification et les sources.
+  \item \textbf{La recherche hybride} combine l'index vectoriel ChromaDB et BM25, puis reclasse les passages.
+  \item \textbf{Le LLM local}, servi par Ollama, rédige un brouillon à partir des passages numérotés.
+  \item \textbf{La vérification NLI} écarte les affirmations non soutenues ou contredites.
+\end{itemize}
+\subsection{Technologies retenues}
+\begin{table}[H]
+\centering\small
+\caption{Technologies retenues}\label{tab:techno}
+\begin{tabularx}{\linewidth}{@{}L{2.7cm}L{3.6cm}L{3.4cm}Y@{}}
+\toprule
+\entete{Composant} & \entete{Technologie et version} & \entete{Rôle} & \entete{Pourquoi ce choix}\\
+\midrule
+Interface & Streamlit 1.69.0 \cite{streamlit} & Interaction & Développement rapide\\
+Recherche dense & sentence-transformers 6.3.0, multilingual-e5-base \cite{sbert,e5} & Vecteurs & Support multilingue\\
+Recherche lexicale & rank-bm25 0.2.2 & Termes exacts & Complète la recherche dense\\
+Stockage, index & ChromaDB 1.5.9 \cite{chroma} & Index persistant & Installation locale simple\\
+Reranker & mmarco-mMiniLMv2-L12-H384-v1 & Reclassement & Léger, adapté au CPU\\
+LLM & Ollama, Qwen 2.5 1.5B \cite{ollama} & Rédaction & Confidentialité, coût nul\\
+Vérification & mDeBERTa-v3 XNLI \cite{nli} & Implication, contradiction & Multilingue\\
+PDF & PyMuPDF (version du fichier verrouillé) & Extraction & Lecture rapide\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Alternatives écartées}
+\begin{table}[H]
+\centering\small
+\caption{Alternatives écartées}\label{tab:alternatives}
+\begin{tabularx}{\linewidth}{@{}L{3cm}L{3cm}L{3cm}Y@{}}
+\toprule
+\entete{Besoin} & \entete{Option retenue} & \entete{Option écartée} & \entete{Raison}\\
+\midrule
+Base vectorielle & ChromaDB local & Base distante (Pinecone) & Données locales, coût réduit\\
+LLM & Ollama local & API distante & Confidentialité, usage hors réseau\\
+Interface & Streamlit & FastAPI et React & Prototype plus rapide\\
+Embeddings & multilingual-e5-base & Modèle anglais seul & Questions en français\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Parcours d'une requête}
+\begin{enumerate}
+  \item L'utilisateur saisit sa question et sélectionne un document.
+  \item \texttt{prepare\_query} détecte la langue et prépare la requête dans la langue du document.
+  \item \texttt{retrieve} fusionne les résultats vectoriels et BM25 (RRF), puis les reclasse.
+  \item \texttt{generate.py} refuse si le meilleur score est sous le seuil, sinon interroge Ollama.
+  \item \texttt{verify.py} évalue les affirmations ; Streamlit affiche la réponse et les sources.
+\end{enumerate}
+
+\section{Données et modèle}\label{sec:donnees}
+\subsection{Jeu de données}
+\begin{table}[H]
+\centering\small
+\caption{Caractéristiques du jeu de données}\label{tab:donnees}
+\begin{tabularx}{\linewidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\entete{Caractéristique} & \entete{Valeur}\\
+\midrule
+Sources & Amazon 8-K du 2026-12-04 ; rapport de stage Al Omrane\\
+Licence & PDF fournis dans le dépôt ; aucune licence déclarée\\
+Taille & Amazon : 123 pages, 378 passages ; stage : 24 pages, 28 passages\\
+Langues & Anglais (Amazon) et français\\
+Données personnelles & Possibles dans le rapport de stage, présent dans le dépôt\\
+Découpage & Aucun entraînement ; jeu d'or de 24 questions\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Prétraitement}
+\begin{enumerate}
+  \item Extraction du texte avec PyMuPDF, en conservant les sections et les numéros de page.
+  \item Découpage en passages avec leur contexte, puis sauvegarde au format JSONL.
+  \item Vectorisation avec les préfixes « passage: » et « query: ».
+  \item Construction d'un index Chroma persistant et d'un index BM25 en mémoire.
+  \item Troncature des passages à 900 caractères dans le prompt pour accélérer la génération.
+\end{enumerate}
+\subsection{Modèle ou LLM}
+\begin{table}[H]
+\centering\small
+\caption{Modèle et réglages}\label{tab:modele}
+\begin{tabularx}{\linewidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\entete{Paramètre} & \entete{Valeur}\\
+\midrule
+Modèle et version & qwen2.5:1.5b\\
+Exécution & locale, Ollama sur le port 11434\\
+Paramètres de génération & température 0, contexte 3\,072, 200 tokens au maximum\\
+Modèle d'embeddings & intfloat/multilingual-e5-base\\
+Seuil de refus & 0,10 par défaut, provisoire\\
+Seuils NLI & 0,50 pour l'implication et la contradiction\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Qwen 2.5 1.5B est retenu pour sa faible consommation de mémoire et son exécution locale sur CPU.
+
+\subsection{Agent et outils}
+DocProof n'est pas un agent : la logique centrale est une chaîne fixe (recherche, génération, traduction, vérification). Aucun outil n'est exécuté à partir du texte d'un document.
+
+\section{Réalisation}\label{sec:realisation}
+\subsection{Organisation du dépôt}
+\begin{lstlisting}[language={}]
+projet-44rag/
+|-- app.py                       # interface Streamlit
+|-- generate.py, retrieval.py    # génération et recherche
+|-- verify.py                    # vérification NLI
+|-- ingest_generic.py, store.py  # ingestion et stockage
+|-- models.py, llm.py            # modèles et client Ollama
+|-- tests/                       # 12 fichiers de tests
+|-- eval/                        # jeu d'or et résultats
+|-- docs/                        # documents, passages, métadonnées
+|-- requirements-lock.txt
+|-- README.md
+\end{lstlisting}
+
+\subsection{API}
+L'application n'expose pas d'API REST. Elle consomme l'API locale d'Ollama (tableau~\ref{tab:routes}).
+\begin{table}[H]
+\centering\small
+\caption{Points d'accès}\label{tab:routes}
+\begin{tabularx}{\linewidth}{@{}L{1.8cm}L{5cm}YL{2.4cm}@{}}
+\toprule
+\entete{Méthode} & \entete{Route} & \entete{Rôle} & \entete{Codes}\\
+\midrule
+POST & \url{http://localhost:11434/api/chat} & Génération & 200, 400, 404\\
+GET & \url{http://localhost:8501} & Interface & 200\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Interface}
+L'utilisateur choisit, ajoute ou supprime un document, règle le mode (rapide ou précis) et le seuil, puis pose sa question. Les résultats sont répartis en onglets (figure~\ref{fig:interface}).
+\begin{figure}[H]
+\centering
+\ImageOuCadre{capture-interface}{0.95\linewidth}{5cm}{Capture à déposer}
+\caption{Écran d'accueil de DocProof}\label{fig:interface}
+\end{figure}
+
+\subsection{Cœur intelligent de l'application}
+Le système détecte la langue, récupère 3 passages en mode rapide ou 4 en mode précis, puis demande au LLM une réponse courte avec citations. Pour une question en français, la réponse peut être traduite, avec des garde-fous sur les nombres et les citations. La vérification NLI contrôle ensuite les affirmations contre les passages d'origine et écarte celles qui ne sont pas soutenues.
+
+\subsection{Extraits de code commentés}
+\begin{lstlisting}[language=Python, caption={Fusion RRF des classements}, label={code:rrf}]
+rrf = {}
+for ranking in rankings:
+    for r, cid in enumerate(ranking):
+        rrf[cid] = rrf.get(cid, 0) + 1 / (60 + r + 1)
+cands = sorted(rrf, key=rrf.get, reverse=True)[:pool]
+\end{lstlisting}
+\textbf{Explication :} les classements dense et lexical sont fusionnés par rang, sans comparer directement des scores d'échelles différentes.
+
+\begin{lstlisting}[language=Python, caption={Passages soutenant une affirmation}, label={code:nli}]
+supporting = [i + 1 for i, value in enumerate(class_scores)
+              if value["entailment"] >= ENTAIL_SEUIL
+              and value["entailment"] > value["contradiction"]]
+\end{lstlisting}
+\textbf{Explication :} un passage ne soutient une affirmation que si l'implication atteint le seuil et dépasse la contradiction.
+
+\section{Tests et qualité}\label{sec:tests}
+\subsection{Stratégie de test}
+\begin{table}[H]
+\centering\small
+\caption{Stratégie de test}\label{tab:strategie}
+\begin{tabularx}{\linewidth}{@{}L{2.8cm}YL{4.6cm}L{1.4cm}@{}}
+\toprule
+\entete{Niveau} & \entete{Ce qui est testé} & \entete{Fichiers} & \entete{Nombre}\\
+\midrule
+Unitaire et composants & Requêtes, classement, vérification, réponses, métriques, stockage, ingestion & 11 autres fichiers de \path{tests/} & 59\\
+Bout en bout & Pipeline réel avec les modèles & \path{test_integration_real.py} & 8\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Résultats}
+\begin{table}[H]
+\centering\small
+\caption{Résultats des contrôles de qualité}\label{tab:qualite}
+\begin{tabularx}{\linewidth}{@{}L{2.6cm}L{5.4cm}Y@{}}
+\toprule
+\entete{Contrôle} & \entete{Commande} & \entete{Résultat}\\
+\midrule
+Tests & \texttt{python -m pytest tests -q} & 59 réussis, 8 ignorés\\
+Couverture & \texttt{python -m pytest --cov} & non utilisé\\
+Style & \texttt{ruff check .} & non utilisé\\
+Types & \texttt{mypy .} & non utilisé\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Les 8 tests ignorés sont les tests réels, activés par la variable \texttt{RAG\_RUN\_REAL\_INTEGRATION=1}.
+
+\subsection{Intégration continue}
+Aucun workflow GitHub Actions n'est présent dans le dépôt. La mise en place d'un workflow (Python 3.12, installation verrouillée, tests) reste à faire.
+
+\section{Évaluation}\label{sec:evaluation}
+\subsection{Protocole}
+Le jeu d'or (\path{eval/questions_amazon.json}) contient 24 questions : 18 avec réponse, dont des pièges, et 6 sans réponse. Il couvre des montants proches, des conditions de conversion et des informations absentes. La calibration fait varier le seuil de refus et compte les faux refus et les refus corrects. Elle porte sur ce seuil, et non sur l'exactitude des réponses rédigées.
+
+\subsection{Résultats chiffrés}
+\begin{table}[H]
+\centering\small
+\caption{Résultats de la calibration du seuil}\label{tab:resultats}
+\begin{tabularx}{\linewidth}{@{}L{3cm}YL{2.6cm}L{2.6cm}@{}}
+\toprule
+\entete{Métrique} & \entete{Définition} & \entete{Seuil 0,10} & \entete{Seuils 0,32 à 0,36}\\
+\midrule
+Exactitude & Bonnes décisions sur 24 & 79,2\,\% & 83,3\,\%\\
+Refus corrects & Questions sans réponse refusées & 3/6 & 5/6\\
+Faux refus & Questions avec réponse refusées & 2/18 & 3/18\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\textbf{Commandes :} \texttt{python evaluate.py --retrieval} et \texttt{python evaluate.py --run --name essai\_local}. Les chiffres proviennent de \path{eval/results/calibration_seuil_20261222_2215.csv}. Ils sont exploratoires, car calculés sur le jeu qui sert à choisir le seuil.
+
+\subsection{Analyse des erreurs}
+Le tableau~\ref{tab:erreurs} présente des erreurs et limites observées.
+\begin{table}[H]
+\centering\small
+\caption{Analyse des erreurs}\label{tab:erreurs}
+\begin{tabularx}{\linewidth}{@{}L{0.6cm}L{2.9cm}L{2cm}L{2cm}YL{2.6cm}@{}}
+\toprule
+\entete{N°} & \entete{Entrée} & \entete{Attendu} & \entete{Obtenu} & \entete{Cause probable} & \entete{Correction}\\
+\midrule
+1 & What is the initial conversion rate of the notes? & 2,9306 & Refus (NLI 0,03) & Passage entier jugé non soutenant & Second essai phrase par phrase\\
+2 & Questions sans réponse (seuil 0,10) & 6 refus & 3 refus au stade du seuil & Seuil trop bas & Calibrer sur un jeu indépendant\\
+3 & Questions avec réponse (seuil 0,10) & Aucun refus & 2 faux refus sur 18 & Score de classement sous le seuil & Améliorer la recherche\\
+4 & Quand les intérêts sont-ils payés ? & 15 janvier et 15 juillet & Heure de paiement (11\,h), validée & La pertinence n'est pas contrôlée & Vérifier que la réponse traite la question\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Limites assumées}
+\begin{itemize}
+  \item Le jeu de 24 questions est petit : il ne permet pas une validation statistique.
+  \item Les PDF scannés ne sont pas pris en charge, faute d'OCR.
+  \item Le score NLI n'est pas une probabilité de vérité : une réponse correcte peut être refusée.
+  \item Sur CPU, une réponse a pris jusqu'à 339\,s, au-delà de la cible de 120\,s.
+  \item Une réponse peut être soutenue par sa source sans répondre à la question.
+\end{itemize}
+
+\section{Sécurité et déploiement}\label{sec:securite}
+\subsection{Validation des entrées}
+L'interface ignore les questions vides. L'import n'accepte que les fichiers PDF. Les identifiants de documents sont validés par une expression régulière avant suppression. Le seuil de refus est limité à l'intervalle $[0,1]$. Il n'y a pas de codes d'erreur d'API, l'application n'exposant pas d'API.
+
+\subsection{Injection de consignes et usage des outils}
+Les instructions du système séparent les passages numérotés de la question. Le modèle n'a aucun outil permettant d'exécuter du code, la longueur du prompt est bornée et la réponse est vérifiée par NLI. Ces mesures réduisent le risque sans l'éliminer. Aucun test dédié avec un document piégé n'a été réalisé.
+
+\subsection{Secrets et données personnelles}
+\begin{itemize}
+  \item \textbf{Secrets :} aucune clé d'API n'est nécessaire avec Ollama local.
+  \item \textbf{Exclusion de Git :} \texttt{.gitignore} exclut \texttt{.env}, \texttt{.venv}, les secrets Streamlit, ChromaDB et les journaux.
+  \item \textbf{Données personnelles :} les traitements sont locaux ; le journal des questions n'est pas versionné et doit être purgé régulièrement.
+\end{itemize}
+\subsection{Déploiement}
+\begin{table}[H]
+\centering\small
+\caption{Services déployés}\label{tab:services}
+\begin{tabularx}{\linewidth}{@{}L{2.6cm}YL{1.8cm}L{4cm}@{}}
+\toprule
+\entete{Service} & \entete{Commande} & \entete{Port} & \entete{Vérification}\\
+\midrule
+Streamlit & \texttt{python -m streamlit run app.py} & 8501 & page d'accueil\\
+Ollama & application locale & 11434 & \texttt{ollama list}\\
+ChromaDB & base locale persistante & aucun & chargement d'un document\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Gestion de projet}\label{sec:gestion}
+\subsection{Déroulé des trois semaines}\label{sec:deroule}
+\begin{table}[H]
+\centering\small
+\caption{Déroulé du projet}\label{tab:deroule}
+\begin{tabularx}{\linewidth}{@{}L{1.7cm}L{3.2cm}L{3.2cm}YL{2.4cm}@{}}
+\toprule
+\entete{Semaine} & \entete{Livrable prévu} & \entete{Réalisé} & \entete{Écart et raison} & \entete{Fiche de suivi}\\
+\midrule
+Semaine 1 & Cadrage et jeu initial & Cadrage, corpus, interface cible & Corpus SQuAD 2.0 envisagé, remplacé ensuite par des PDF réels & Fiche de cadrage\\
+Semaine 2 & Pipeline RAG et interface & Recherche hybride, Ollama, Streamlit & Fonctions principales réalisées & Compte rendu semaine 2\\
+Semaine 3 & Vérification, tests, rapport & NLI, tests, évaluation, rapport & CI non mise en place & Non disponible\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Organisation de l'équipe}
+Yassmine Niazi a porté le cœur RAG, la recherche et la vérification ; Yassine Benidir l'interface, les parcours utilisateur et la présentation. Le travail est partagé dans le dépôt GitHub.
+
+\subsection{Contributions par membre}\label{sec:contrib}
+\begin{table}[H]
+\centering\small
+\caption{Contributions par membre}\label{tab:contrib}
+\begin{tabularx}{\linewidth}{@{}L{3.6cm}YL{1.6cm}L{2cm}@{}}
+\toprule
+\entete{Membre} & \entete{Tâches principales} & \entete{Commits} & \entete{Part estimée}\\
+\midrule
+Yassmine Niazi & RAG, ingestion, recherche, Ollama, NLI, tests & 5 & 50\,\%\\
+Yassine Benidir & Interface Streamlit, ergonomie, tests, documentation & 8 & 50\,\%\\
+Non attribués & Commits signés « Your Name » & 3 & --\\
+\textbf{Total} &  & 16 & 100\,\%\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Difficultés rencontrées et solutions}
+\begin{table}[H]
+\centering\small
+\caption{Difficultés et solutions}\label{tab:difficultes}
+\begin{tabularx}{\linewidth}{@{}L{4.4cm}L{3.6cm}Y@{}}
+\toprule
+\entete{Difficulté} & \entete{Impact} & \entete{Solution adoptée}\\
+\midrule
+Modèles lourds sur CPU & Temps de chargement élevé & Profil léger, threads limités, cache des modèles\\
+Traduction de réponses financières & Risque de modifier les montants & Garde-fous numériques et NLI\\
+Corpus hétérogène & Recherche moins stable & Sélection du document, recherche hybride\\
+Tests dépendant des modèles & Exécution longue & Tests simulés et tests réels séparés\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Conclusion et perspectives}\label{sec:conclusion}
+DocProof permet d'interroger localement des PDF et d'obtenir une réponse documentée avec citations et vérification. Les objectifs du tableau~\ref{tab:objectifs} ne sont que partiellement démontrés : l'exactitude de bout en bout reste à mesurer et le seuil de refus reste à calibrer. L'équipe a appris à construire une chaîne RAG hybride, à contrôler les réponses par NLI et à évaluer son système.
+
+\textbf{Perspectives :}
+\begin{itemize}
+  \item Ajouter un moteur OCR pour les PDF scannés.
+  \item Mettre en place GitHub Actions et mesurer la couverture des tests.
+  \item Constituer un jeu d'évaluation indépendant et plus large.
+\end{itemize}
+
+\clearpage
+\phantomsection
+\section*{\refname}
+\addcontentsline{toc}{section}{\refname}
+\begingroup
+\renewcommand{\section}[2]{}
+\begin{thebibliography}{9}
+\bibitem{streamlit} Streamlit, Documentation, \url{https://docs.streamlit.io/}, consulté le 25/12/2026.
+\bibitem{chroma} Chroma, Documentation, \url{https://docs.trychroma.com/}, consulté le 25/12/2026.
+\bibitem{ollama} Ollama, API et modèles, \url{https://ollama.com/}, consulté le 25/12/2026.
+\bibitem{sbert} Sentence Transformers, Documentation, \url{https://sbert.net/}, consulté le 25/12/2026.
+\bibitem{nli} M. Laurer et al., mDeBERTa-v3 XNLI, \url{https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7}, consulté le 25/12/2026.
+\bibitem{e5} intfloat, multilingual-e5-base, \url{https://huggingface.co/intfloat/multilingual-e5-base}, consulté le 25/12/2026.
+\end{thebibliography}
+\endgroup
+\label{fin-corps}
+
+\clearpage
+\appendix
+\section{Guide d'installation et d'exécution}\label{ann:installation}
+\textbf{Prérequis :} Git, Python 3.12, Ollama, modèle \texttt{qwen2.5:1.5b}. Le premier lancement télécharge les modèles.
+\begin{lstlisting}[language=PowerShell, caption={Installation et lancement}]
+git clone https://github.com/yassinebenidder/projet-44rag.git
+Set-Location projet-44rag
+git checkout v1.0
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-lock.txt
+ollama pull qwen2.5:1.5b
+python -m streamlit run app.py
+\end{lstlisting}
+\textbf{Résultat attendu :} l'interface s'ouvre sur \url{http://localhost:8501}.
+
+\section{Liste des endpoints}\label{ann:endpoints}
+L'interface ne reçoit pas de requête JSON : le formulaire Streamlit appelle directement la génération.
+\begin{lstlisting}[language=PowerShell, caption={Appel de l'API locale d'Ollama}]
+Invoke-RestMethod -Method Post -Uri http://localhost:11434/api/chat `
+  -ContentType "application/json" `
+  -Body '{"model":"qwen2.5:1.5b","messages":[{"role":"user","content":"Bonjour"}],"stream":false}'
+\end{lstlisting}
+
+\section{Captures d'écran}\label{ann:captures}
+\begin{figure}[H]
+\centering
+\ImageOuCadre{capture-1}{0.75\linewidth}{4.5cm}{Capture à déposer :\\figures/capture-1.png}
+\caption{Réponse validée par NLI mais qui ne répond pas à la question (339\,s)}\label{fig:capture1}
+\end{figure}
+La figure~\ref{fig:capture1} montre une limite : la phrase est jugée soutenue par le passage cité, mais elle donne une heure de paiement au lieu des dates attendues (15 janvier et 15 juillet). La vérification NLI ne contrôle pas la pertinence de la réponse.
+
+\begin{figure}[H]
+\centering
+\ImageOuCadre{capture-2}{0.75\linewidth}{4.5cm}{Capture à déposer}
+\caption{Refus à tort sur le taux de conversion (105\,s)}\label{fig:capture2}
+\end{figure}
+
+\end{document}
